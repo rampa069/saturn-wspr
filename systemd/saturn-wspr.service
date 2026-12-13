@@ -1,0 +1,18 @@
+[Unit]
+Description=saturn-wspr multi-band WSPR receiver
+After=network-online.target time-sync.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# Adjust User and the paths to your installation. The user needs read/write access to /dev/xdma0_*.
+User=pi
+Environment=SATURN_WSPR_HOME=/var/lib/saturn-wspr
+ExecStart=/usr/bin/python3 -m saturn_wspr --listen 0.0.0.0:8073
+WorkingDirectory=/opt/saturn-wspr
+Restart=on-failure
+RestartSec=10
+StateDirectory=saturn-wspr
+
+[Install]
+WantedBy=multi-user.target

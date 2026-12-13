@@ -1,0 +1,7 @@
+wsprd and wsprsim from WSJT-X 2.7.0 (lib/wsprd and lib/indexx.f90), unmodified.
+
+Source: https://sourceforge.net/p/wsjt/wsjtx/ci/b4f9a431bcf6449df8f37b56de79d48b665b044c/
+Copyright Joe Taylor K1JT, Steven Franke K9AN and the WSJT Development Group.
+License: GNU General Public License v3 or later (COPYING).
+
+Built by the top-level CMakeLists.txt instead of the original Makefile.

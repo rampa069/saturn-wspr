@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>saturn-wspr</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="6"/><ellipse cx="16" cy="16" rx="14" ry="5" transform="rotate(-20 16 16)"/></svg>
+    <div>
+      <h1>saturn-wspr</h1>
+      <div class="sub" id="station">not configured</div>
+    </div>
+  </div>
+  <div class="top-right">
+    <div class="pill" id="capture-pill"><span class="dot"></span><span id="capture-text">starting</span></div>
+    <div class="cycle" title="Time to the end of the current 2-minute cycle">
+      <svg viewBox="0 0 36 36"><circle class="track" cx="18" cy="18" r="15"/><circle class="progress" id="cycle-ring" cx="18" cy="18" r="15"/></svg>
+      <div class="cycle-text"><span id="utc">--:--:--</span><small>UTC</small></div>
+    </div>
+    <button class="icon-btn" id="theme-btn" title="Light / dark">◐</button>
+    <button class="btn" id="settings-btn">Settings</button>
+  </div>
+</header>
+
+<main>
+  <div class="banner" id="setup-banner" hidden>
+    Set your callsign and locator to upload spots to wsprnet and PSK Reporter.
+    <button class="btn small" id="banner-settings">Open settings</button>
+  </div>
+  <div class="banner error" id="error-banner" hidden></div>
+  <section class="tiles">
+    <div class="tile"><div class="label">Spots, last hour</div><div class="value" id="t-hour">–</div><div class="note" id="t-hour-note"></div></div>
+    <div class="tile"><div class="label">Stations, 24 h</div><div class="value" id="t-calls">–</div><div class="note" id="t-calls-note"></div></div>
+    <div class="tile"><div class="label">Best DX, 24 h</div><div class="value" id="t-dx">–</div><div class="note" id="t-dx-note"></div></div>
+    <div class="tile"><div class="label">Last cycle</div><div class="value" id="t-cycle">–</div><div class="note" id="t-cycle-note"></div></div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>Bands</h2>
+      <div class="muted" id="uploads"></div>
+    </div>
+    <div class="bands" id="bands"></div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>Activity</h2>
+      <div class="legend" id="heat-legend"></div>
+    </div>
+    <div class="heat-wrap"><div class="heat" id="heat"></div></div>
+    <div class="tooltip" id="tooltip" hidden></div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>Spots</h2>
+      <div class="chips" id="band-filter"></div>
+    </div>
+    <div class="table-wrap">
+      <table class="spots">
+        <thead><tr>
+          <th>UTC</th><th>Band</th><th>Callsign</th><th>Locator</th><th class="num">km</th><th class="num">Az</th>
+          <th class="num">SNR</th><th class="num">Power</th><th class="num">Drift</th><th class="num">MHz</th>
+        </tr></thead>
+        <tbody id="spots"></tbody>
+      </table>
+      <div class="empty" id="spots-empty" hidden>No spots yet. The first decodes appear about 2 minutes after start.</div>
+    </div>
+  </section>
+</main>
+
+<dialog id="settings">
+  <form id="settings-form" method="dialog">
+    <h2>Settings</h2>
+    <div class="grid2">
+      <label>Callsign<input name="callsign" autocomplete="off" spellcheck="false" placeholder="EA1ABC"></label>
+      <label>Locator<input name="locator" autocomplete="off" spellcheck="false" placeholder="IN80do"></label>
+    </div>
+    <label><span>Antenna <span class="muted">(optional, shown on PSK Reporter)</span></span><input name="antenna" maxlength="64" placeholder="End-fed 20 m wire"></label>
+    <fieldset>
+      <legend>Input</legend>
+      <div class="segmented">
+        <label><input type="radio" name="input" value="adc1"><span>ADC1 (RX1)</span></label>
+        <label><input type="radio" name="input" value="adc2"><span>ADC2 (RX2)</span></label>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Bands <span class="muted" id="band-count"></span></legend>
+      <div class="band-toggles" id="band-toggles"></div>
+    </fieldset>
+    <fieldset>
+      <legend>Reporting</legend>
+      <label class="switch"><input type="checkbox" name="upload_wsprnet"><span></span>wsprnet.org</label>
+      <label class="switch"><input type="checkbox" name="upload_pskreporter"><span></span>PSK Reporter</label>
+    </fieldset>
+    <div class="form-errors" id="form-errors"></div>
+    <div class="actions">
+      <button type="button" class="btn ghost" id="settings-cancel">Cancel</button>
+      <button type="submit" class="btn primary" id="settings-save">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="app.js"></script>
+</body>
+</html>
