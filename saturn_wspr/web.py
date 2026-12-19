@@ -1,5 +1,6 @@
 """Web front end: static page plus a small JSON API (state, spots, settings)."""
 
+import ipaddress
 import json
 import logging
 import mimetypes
@@ -10,7 +11,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import SOFTWARE, bands, locator, ncdxf
+from . import SOFTWARE, bands, config, locator, ncdxf
 
 log = logging.getLogger(__name__)
 STATIC = Path(__file__).resolve().parent / "web"
@@ -71,9 +72,25 @@ def make_handler(receiver):
                 return self._json(self._cw_map(since, band))
             return self._static(url.path)
 
+        def _admin(self) -> bool:
+            """May this client change the settings? Only from admin_networks, and never through a Cloudflare tunnel
+            (cloudflared connects from localhost, so its requests are told apart by the header Cloudflare adds)."""
+            if self.headers.get("Cf-Connecting-Ip") or self.headers.get("Cf-Ray"):
+                return False
+            try:
+                ip = ipaddress.ip_address(self.client_address[0])
+                if ip.version == 6 and ip.ipv4_mapped:
+                    ip = ip.ipv4_mapped
+                return any(ip in n for n in config.networks(receiver.settings.get().admin_networks))
+            except ValueError:
+                return False
+
         def do_POST(self):
             if urlparse(self.path).path != "/api/config":
                 return self._json({"error": "not found"}, HTTPStatus.NOT_FOUND)
+            if not self._admin():
+                return self._json({"errors": ["read-only: the settings can only be changed from the local network"]},
+                                  HTTPStatus.FORBIDDEN)
             try:
                 length = int(self.headers.get("Content-Length", "0"))
                 changes = json.loads(self.rfile.read(min(length, 65536)) or b"{}")
@@ -95,6 +112,7 @@ def make_handler(receiver):
                 "now": time.time(),
                 "config": asdict(cfg),
                 "can_upload": cfg.can_upload,
+                "admin": self._admin(),
                 "home": locator.to_latlon(cfg.locator) if locator.valid(cfg.locator) else None,
                 "status": receiver.status,
                 "uploads": {"wsprnet": last(receiver.wsprnet), "pskreporter": last(receiver.pskreporter)},

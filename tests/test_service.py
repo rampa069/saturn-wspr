@@ -284,6 +284,43 @@ class CtyTests(unittest.TestCase):
             self.assertEqual(st.cw_oldest(), 100)
 
 
+class WebTests(unittest.TestCase):
+    def test_settings_read_only_through_the_tunnel(self):
+        import json
+        import threading
+        import urllib.error
+        import urllib.request
+        from saturn_wspr import web
+
+        with tempfile.TemporaryDirectory() as d:
+            class Receiver:
+                settings = config.Settings(Path(d) / "config.json")
+
+            server = web.serve(Receiver(), "127.0.0.1", 0)
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            url = f"http://127.0.0.1:{server.server_address[1]}/api/config"
+
+            def post(body, headers=None):
+                req = urllib.request.Request(url, json.dumps(body).encode(), {"Content-Type": "application/json",
+                                                                              **(headers or {})})
+                try:
+                    with urllib.request.urlopen(req) as r:
+                        return r.status
+                except urllib.error.HTTPError as e:
+                    return e.code
+
+            try:
+                self.assertEqual(post({"antenna": "dipole"}), 200)                        # local network
+                self.assertEqual(post({"antenna": "x"}, {"Cf-Connecting-Ip": "203.0.113.5"}), 403)   # tunnel
+                self.assertEqual(Receiver.settings.get().antenna, "dipole")
+                self.assertEqual(post({"admin_networks": ["10.0.0.0/8"]}), 200)
+                self.assertEqual(post({"antenna": "x"}), 403)                             # 127.0.0.1 not listed
+                self.assertTrue(Receiver.settings.update({"admin_networks": ["nonsense"]})[1])
+            finally:
+                server.shutdown()
+                server.server_close()
+
+
 class RbnTests(unittest.TestCase):
     # spot lines as our telnet feed writes them (the CW Skimmer layout)
     CQ = "DX de N0CALL-#:  14020.0  K1ABC         18 dB  24 WPM  CQ          1246Z"

@@ -1,5 +1,6 @@
 """Receiver settings, kept in <home>/config.json and editable from the web front end."""
 
+import ipaddress
 import json
 import re
 import threading
@@ -16,6 +17,14 @@ def valid_callsign(call: str) -> bool:
     return bool(_CALLSIGN.match(call or "")) and any(c.isdigit() for c in call)
 
 
+PRIVATE_NETWORKS = ("127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "::1/128", "fc00::/7",
+                    "fe80::/10")
+
+
+def networks(cidrs: list[str]) -> list:
+    return [ipaddress.ip_network(c, strict=False) for c in cidrs]
+
+
 @dataclass
 class Config:
     callsign: str = ""                 # receiver callsign; no uploads while empty
@@ -28,6 +37,8 @@ class Config:
     wsprd_options: list[str] = field(default_factory=lambda: ["-C", "500", "-o", "4", "-d"])
     device: str = ""                   # XDMA device prefix, empty = libsaturn default
     keep_c2: bool = False              # keep the .c2 files after decoding
+    # clients allowed to change the settings; requests through a Cloudflare tunnel (Cf-Connecting-Ip) never are
+    admin_networks: list[str] = field(default_factory=lambda: list(PRIVATE_NETWORKS))
     keep_days: int = 90                # spots, cycles and beacon hearings older than this are deleted; 0 = keep all
     cw: bool = True                    # CW skimmer (192 kHz per band); off = WSPR only at 48 kHz
     cw_bands: list[str] = field(default_factory=lambda: list(bands.DEFAULT_CW_BANDS))
@@ -84,6 +95,10 @@ class Config:
             e.append(f"rbn_validation: {', '.join(rbn.VALIDATION_LEVELS)}")
         if len(self.rbn_name) > 40 or len(self.rbn_qth) > 60:
             e.append("rbn_name/rbn_qth: at most 40/60 characters")
+        try:
+            networks(self.admin_networks)
+        except (TypeError, ValueError) as exc:
+            e.append(f"admin_networks: {exc}")
         if not isinstance(self.keep_days, int) or isinstance(self.keep_days, bool) or self.keep_days < 0:
             e.append("keep_days: 0 (keep everything) or a number of days")
         if len(self.antenna) > 64:

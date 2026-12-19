@@ -90,6 +90,23 @@ applications) cannot run at the same time.
 `systemd/saturn-wspr.service` is a template: install the files, adjust `User`, `WorkingDirectory` and the data
 directory, then `systemctl enable --now saturn-wspr`.
 
+### On the internet (Cloudflare Tunnel)
+
+The page can be published under your own domain through a [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/),
+with no port opened on the router. Seen through the tunnel it is **read-only**: the settings can only be changed from
+the local network (`admin_networks`, the private address ranges by default), and a request that comes through
+Cloudflare (it carries `Cf-Connecting-Ip`) never can, even though cloudflared connects from localhost.
+
+With the domain on Cloudflare and [cloudflared](https://pkg.cloudflare.com/) installed on the board:
+
+```
+cloudflared tunnel login                          # once, in a browser: picks the domain
+cloudflared tunnel create saturn-wspr             # writes ~/.cloudflared/<tunnel id>.json
+cloudflared tunnel route dns saturn-wspr wspr.example.com
+cp systemd/cloudflared-config.yml ~/.cloudflared/config.yml   # then set the tunnel id and the host name
+cloudflared tunnel run saturn-wspr                # try it; as a service: systemd/saturn-wspr-tunnel.service
+```
+
 ## Settings
 
 Kept in `<home>/config.json` and editable from the web page:
@@ -109,6 +126,7 @@ Kept in `<home>/config.json` and editable from the web page:
 | `rbn` | Reverse Beacon Network uploads of the CW spots: `off`, `test` (nothing sent, see below) or `on` |
 | `rbn_name`, `rbn_qth`, `rbn_validation` | Operator name, QTH and validation level (`Minimal`, `Normal`, `Aggressive`, `Paranoid`) sent to the RBN |
 | `cw_update_dict` | Fetch MASTER.SCP from supercheckpartial.com (calls it knows are spotted sooner) and cty.dat from country-files.com (the country of each CW spot) when missing or a week old |
+| `admin_networks` | Address ranges allowed to change the settings, default the private ones; never through a Cloudflare tunnel. Only in `config.json` |
 | `keep_days` | Days of spots, cycles and beacon hearings kept in `spots.db`, default 90; older ones are deleted at start and once a day. `0` keeps everything. Only in `config.json` |
 
 ## Reporting

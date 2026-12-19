@@ -1,0 +1,7 @@
+# ~/.cloudflared/config.yml of the user that runs the tunnel: the saturn-wspr page, nothing else.
+tunnel: saturn-wspr
+credentials-file: /home/pi/.cloudflared/TUNNEL-ID.json
+ingress:
+  - hostname: wspr.example.com
+    service: http://localhost:8073
+  - service: http_status:404

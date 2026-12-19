@@ -128,7 +128,8 @@ window.addEventListener("hashchange", () => {
 function renderHeader() {
   const c = state.config;
   $("station").textContent = c.callsign ? `${c.callsign} · ${c.locator || "no locator"} · ${c.input.toUpperCase()}` : "not configured";
-  $("setup-banner").hidden = state.can_upload;
+  $("setup-banner").hidden = state.can_upload || !state.admin;
+  $("settings-btn").hidden = !state.admin;
   const st = state.status;
   const pill = $("capture-pill");
   let text = st.capture, cls = "pill";
@@ -788,6 +789,7 @@ const dlg = $("settings");
 const form = $("settings-form");
 
 function openSettings() {
+  if (!state.admin) return;
   const c = state.config;
   form.callsign.value = c.callsign;
   form.locator.value = c.locator;

@@ -1,0 +1,16 @@
+[Unit]
+Description=Cloudflare tunnel to the saturn-wspr web page
+After=network-online.target saturn-wspr.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+# The tunnel, its credentials and ~/.cloudflared/config.yml are made by the user below (see the README); adjust
+# the path to cloudflared (command -v cloudflared).
+User=pi
+ExecStart=/usr/local/bin/cloudflared --no-autoupdate tunnel run saturn-wspr
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
