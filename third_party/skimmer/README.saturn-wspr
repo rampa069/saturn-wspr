@@ -1,0 +1,29 @@
+CW skimmer engine from skimmer-for-linux
+========================================
+
+Source:   https://github.com/OK1BR/skimmer-for-linux
+Commit:   241f5e9a19ffa2055c67a361e2ccf40279f7c9a5 (2026-11-29, version 0.5.0)
+Licence:  GPL-3.0-or-later (LICENSE); WDSP GPL (wdsp/COPYING); see each directory's VENDOR.md / LICENSE.
+
+What is here (unmodified except for the local changes listed at the end):
+  engine/         src/engine/ of skimmer-for-linux: the headless engine (channelizer, CW/RTTY decoders, callsign
+                  extraction, station table, spot and RBN policy, CW-Skimmer-style telnet feed), except
+                  tci_client.c
+  wdsp/           vendor/wdsp/: the WDSP subset the engine uses (fir.c, resample.c, impulse_cache.c, headers)
+  rnnoise/        vendor/rnnoise/include and libspecbleach/include: headers WDSP's comm.h includes
+  libspecbleach/
+  onnxruntime/    vendor/onnxruntime/: the ONNX Runtime C API header (DeepCW is loaded at run time if present;
+                  saturn-wspr uses the classical v2 decoder)
+
+Left out: the GTK application (src/app), the TCI client (src/engine/tci_client.c) and with it libwebsockets.
+saturn-wspr feeds the engine IQ from libsaturn through its offline entry points (skim_pipeline_start_offline,
+skim_pipeline_feed); src/skimmer_no_tci.c provides the TCI symbols the engine still references.
+
+Updating: copy src/engine/*.{c,h} (without tci_client.c) and the vendor/ subsets again from a newer commit, check that
+the TCI functions declared in engine/tci_client.h still match src/skimmer_no_tci.c, and update the commit above.
+
+Local changes (marked "saturn-wspr" in the code), so that CW beacons are spotted as the RBN does:
+  engine/callsign.c   "VVV" is a calling marker like CQ ("VVV VVV DE ZB2TEN/B" spots ZB2TEN/B)
+  engine/cw_words.c   "VVV" has the calling role
+  engine/rbn_feed.c   a call ending in "/B" goes out on the telnet feed as BEACON instead of CQ; the line follows the CW Skimmer
+                      column layout (no mode column after the call), which the RBN Aggregator parses by position

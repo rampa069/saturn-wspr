@@ -6,7 +6,7 @@ import threading
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 
-from . import bands, locator
+from . import bands, locator, rbn
 
 _CALLSIGN = re.compile(r"^[A-Z0-9]{1,4}(/[A-Z0-9]{1,4})?[0-9][A-Z0-9]{0,4}[A-Z](/[A-Z0-9]{1,4})?$")
 
@@ -28,6 +28,21 @@ class Config:
     wsprd_options: list[str] = field(default_factory=lambda: ["-C", "500", "-o", "4", "-d"])
     device: str = ""                   # XDMA device prefix, empty = libsaturn default
     keep_c2: bool = False              # keep the .c2 files after decoding
+    keep_days: int = 90                # spots, cycles and beacon hearings older than this are deleted; 0 = keep all
+    cw: bool = True                    # CW skimmer (192 kHz per band); off = WSPR only at 48 kHz
+    cw_bands: list[str] = field(default_factory=lambda: list(bands.DEFAULT_CW_BANDS))
+    cw_telnet_port: int = 0            # CW-Skimmer-style telnet feed (RBN Aggregator, loggers); 0 = off
+    cw_update_dict: bool = True        # keep MASTER.SCP (known calls, better CW spots) and cty.dat (countries) a week fresh
+    ncdxf: bool = True                 # NCDXF/IARU beacon monitor (needs the 192 kHz capture)
+    rbn: str = "off"                   # Reverse Beacon Network uploads of the CW spots: off, test (no upload) or on
+    rbn_name: str = ""                 # operator name, sent to the RBN
+    rbn_qth: str = ""                  # QTH (town, country), sent to the RBN
+    rbn_validation: str = "Normal"     # skimmer validation level reported to the RBN
+
+    @property
+    def wide(self) -> bool:
+        """192 kHz capture: needed by the CW skimmer and the beacon monitor."""
+        return bool(self.cw and self.cw_bands) or self.ncdxf
 
     def errors(self) -> list[str]:
         e = []
@@ -44,6 +59,33 @@ class Config:
             e.append(f"bands: at most {bands.MAX_BANDS} (one DDC each)")
         if len(set(self.bands)) != len(self.bands):
             e.append("bands: listed twice")
+        known = [bands.BY_NAME[b] for b in self.bands if b in bands.BY_NAME]
+        if known and not any(b.wspr for b in known):
+            e.append("bands: at least one WSPR band")
+        if not self.wide and any(not b.wspr for b in known):
+            e.append("bands: the beacon receivers need the CW skimmer or the beacon monitor on")
+        if any(b not in self.bands for b in self.cw_bands):
+            e.append("cw_bands: only bands that are received")
+        if len(self.cw_bands) > bands.MAX_CW_BANDS:
+            e.append(f"cw_bands: at most {bands.MAX_CW_BANDS} (CPU)")
+        if not isinstance(self.cw_telnet_port, int) or not (self.cw_telnet_port == 0
+                                                             or 1024 <= self.cw_telnet_port <= 65535):
+            e.append("cw_telnet_port: 0 (off) or 1024-65535")
+        if self.rbn not in rbn.MODES:
+            e.append("rbn: off, test or on")
+        elif self.rbn != "off":
+            if not (self.cw and self.cw_bands):
+                e.append("rbn: needs the CW skimmer")
+            if not self.cw_telnet_port:
+                e.append("rbn: needs the telnet feed (it reads the spots from it)")
+            if not self.can_upload:
+                e.append("rbn: needs the callsign and locator")
+        if self.rbn_validation not in rbn.VALIDATION_LEVELS:
+            e.append(f"rbn_validation: {', '.join(rbn.VALIDATION_LEVELS)}")
+        if len(self.rbn_name) > 40 or len(self.rbn_qth) > 60:
+            e.append("rbn_name/rbn_qth: at most 40/60 characters")
+        if not isinstance(self.keep_days, int) or isinstance(self.keep_days, bool) or self.keep_days < 0:
+            e.append("keep_days: 0 (keep everything) or a number of days")
         if len(self.antenna) > 64:
             e.append("antenna: at most 64 characters")
         return e
@@ -74,8 +116,12 @@ class Settings:
         c.callsign = (c.callsign or "").strip().upper()
         c.locator = locator.normalise((c.locator or "").strip()) if c.locator else ""
         c.antenna = (c.antenna or "").strip()
+        c.rbn_name = (c.rbn_name or "").strip()
+        c.rbn_qth = (c.rbn_qth or "").strip()
         # keep the frequency order of the band table
         c.bands = [b.name for b in bands.BANDS if b.name in c.bands] + [b for b in c.bands if b not in bands.BY_NAME]
+        # CW runs only on received bands: a band taken out of the receiver leaves the CW list too
+        c.cw_bands = [b for b in c.bands if b in c.cw_bands]
         return c
 
     def get(self) -> Config:

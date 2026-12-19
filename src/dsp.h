@@ -31,6 +31,34 @@ typedef struct wspr_chain {
     unsigned phase1, phase2;                  // inputs since the last output of each stage
 } wspr_chain;
 
+/// Wide capture (CW skimmer on): the DDC runs at 192 kHz, centred on the band's CW segment, and the WSPR sub-band sits
+/// somewhere in that stream. The front stage moves it to WSPR_IF_HZ with an exact integer-Hz NCO and decimates by 4 to
+/// WSPR_INPUT_RATE (Kaiser FIR, 80 dB), so the 48 kHz chain above follows unchanged.
+#define WSPR_WIDE_RATE 192000
+#define WSPR_FRONT_DECIMATION (WSPR_WIDE_RATE / WSPR_INPUT_RATE)   // 4
+#define WSPR_FRONT_TAPS 47
+#define WSPR_FRONT_MAX_OFFSET_HZ 80000.0                         // inside the DDC's flat passband
+
+typedef struct wspr_front {
+    float complex h[WSPR_FRONT_TAPS * 2];
+    unsigned p, phase;
+    uint32_t nco, step;   // index into the WSPR_WIDE_RATE-entry NCO table, and its increment per sample
+} wspr_front;
+
+/// Prepare a front stage for a WSPR sub-band centred offset_hz from the DDC centre (dial + 1500 Hz - DDC frequency).
+/// Returns -1 if the offset is not a whole number of Hz or lies outside +-WSPR_FRONT_MAX_OFFSET_HZ.
+int wspr_front_init(wspr_front *f, double offset_hz);
+
+/// Delay of the front stage in WSPR_WIDE_RATE samples.
+double wspr_front_delay_samples(void);
+
+/// Feed n samples at WSPR_WIDE_RATE; writes up to n / 4 + 1 samples at WSPR_INPUT_RATE (the WSPR sub-band at
+/// WSPR_IF_HZ) to out and returns how many.
+size_t wspr_front_process(wspr_front *f, const float complex *in, size_t n, float complex *out);
+
+/// Kaiser-windowed sinc low-pass with n taps, cutoff in cycles per sample, unity DC gain.
+void wspr_design_lowpass(float *taps, int n, double cutoff, double attenuation_db);
+
 /// Design the filters (once, before any chain is used).
 void wspr_dsp_init(void);
 

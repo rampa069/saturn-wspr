@@ -10,7 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import SOFTWARE, bands
+from . import SOFTWARE, bands, locator, ncdxf
 
 log = logging.getLogger(__name__)
 STATIC = Path(__file__).resolve().parent / "web"
@@ -33,6 +33,12 @@ def make_handler(receiver):
             self.wfile.write(body)
 
         def do_GET(self):
+            try:
+                return self._get()
+            except ValueError as exc:      # a bad number in the query
+                return self._json({"error": f"bad request: {exc}"}, HTTPStatus.BAD_REQUEST)
+
+        def _get(self):
             url = urlparse(self.path)
             q = parse_qs(url.query)
             if url.path == "/api/state":
@@ -40,7 +46,29 @@ def make_handler(receiver):
             if url.path == "/api/spots":
                 limit = min(int(q.get("limit", ["300"])[0]), 2000)
                 band = q.get("band", [None])[0] or None
-                return self._json(receiver.store.spots(limit=limit, band=band))
+                since = int(q.get("since", ["0"])[0]) or None
+                return self._json(receiver.store.spots(limit=limit, band=band, since=since))
+            if url.path == "/api/ncdxf":
+                band = q.get("band", [None])[0] or None
+                since = int(q.get("since", ["0"])[0]) or int(time.time() - 86400)
+                return self._json(receiver.store.ncdxf_hearings(since, band))
+            if url.path == "/api/stations":
+                band = q.get("band", [None])[0] or None
+                since = int(q.get("since", ["0"])[0]) or int(time.time() - 86400)
+                return self._json(self._stations(since, band))
+            if url.path == "/api/cw_spots":
+                limit = min(int(q.get("limit", ["300"])[0]), 2000)
+                band = q.get("band", [None])[0] or None
+                since = int(q.get("since", ["0"])[0]) or None
+                rows = receiver.store.cw_spots(limit=limit, band=band, since=since)
+                for r in rows:
+                    m = receiver.cty.lookup(r["callsign"]) if receiver.cty else None
+                    r["country"], r["prefix"] = (m.entity.name, m.entity.prefix) if m else (None, None)
+                return self._json(rows)
+            if url.path == "/api/cw_map":
+                band = q.get("band", [None])[0] or None
+                since = int(q.get("since", ["0"])[0]) or int(time.time() - 86400)
+                return self._json(self._cw_map(since, band))
             return self._static(url.path)
 
         def do_POST(self):
@@ -67,11 +95,88 @@ def make_handler(receiver):
                 "now": time.time(),
                 "config": asdict(cfg),
                 "can_upload": cfg.can_upload,
+                "home": locator.to_latlon(cfg.locator) if locator.valid(cfg.locator) else None,
                 "status": receiver.status,
                 "uploads": {"wsprnet": last(receiver.wsprnet), "pskreporter": last(receiver.pskreporter)},
-                "bands": [{"name": b.name, "dial_hz": b.dial_hz} for b in bands.BANDS],
+                "rbn": receiver.rbn.status,
+                "bands": [{"name": b.name, "label": b.label or b.name, "dial_hz": b.dial_hz,
+                           "cw_centre_hz": b.cw_centre_hz} for b in bands.BANDS],
                 "max_bands": bands.MAX_BANDS,
+                "max_cw_bands": bands.MAX_CW_BANDS,
                 "stats": receiver.store.stats(),
+                "cw_stats": receiver.store.cw_stats(),
+                "cw_dict": receiver.dict_path.exists(),
+                "ncdxf": self._ncdxf(cfg),
+            }
+
+        @staticmethod
+        def _stations(since, band):
+            """WSPR stations with their map position (centre of the locator square)."""
+            out = []
+            for s in receiver.store.stations(since, band):
+                if not locator.valid(s["locator"]):
+                    continue
+                s["lat"], s["lon"] = (round(v, 3) for v in locator.to_latlon(s["locator"]))
+                s["bands"] = sorted(s["bands"].split(","), key=lambda b: bands.BY_NAME[b].dial_hz
+                                    if b in bands.BY_NAME else 0)
+                out.append(s)
+            return out
+
+        @staticmethod
+        def _cw_map(since, band):
+            """CW stations grouped by DXCC entity (cty.dat), placed at the entity's coordinates; and the entities
+            first heard in the last 24 hours (not in the 7 days before)."""
+            c = receiver.cty
+            if not c:
+                return {"entities": [], "new": [], "unplaced": 0, "cty": False}
+            groups, unplaced = {}, 0
+            for s in receiver.store.cw_stations(since, band):
+                m = c.lookup(s["callsign"])
+                if not m:
+                    unplaced += 1
+                    continue
+                e = m.entity
+                g = groups.setdefault(e.prefix, {"name": e.name, "prefix": e.prefix, "cont": e.cont, "lat": e.lat,
+                                                 "lon": e.lon, "stations": 0, "spots": 0, "best_snr": None,
+                                                 "last": 0, "bands": set(), "calls": []})
+                g["stations"] += 1
+                g["spots"] += s["spots"]
+                g["best_snr"] = s["best_snr"] if g["best_snr"] is None else max(g["best_snr"], s["best_snr"])
+                g["last"] = max(g["last"], s["last"])
+                g["bands"].update(s["bands"].split(","))
+                g["calls"].append((s["best_snr"], s["callsign"]))
+            order = {b.name: b.dial_hz or b.cw_centre_hz for b in bands.BANDS}
+            for g in groups.values():
+                g["bands"] = sorted(g["bands"], key=lambda b: order.get(b, 0))
+                g["calls"] = [call for _, call in sorted(g["calls"], reverse=True)[:8]]
+            now = int(time.time())
+            recent = receiver.store.cw_first_heard(now - 86400, now + 60)
+            before = {m.entity.prefix for m in map(c.lookup, receiver.store.cw_first_heard(now - 8 * 86400,
+                                                                                            now - 86400)) if m}
+            new = {}
+            for call, t in recent.items():
+                m = c.lookup(call)
+                if m and m.entity.prefix not in before and (m.entity.prefix not in new
+                                                            or t < new[m.entity.prefix]["time"]):
+                    new[m.entity.prefix] = {"name": m.entity.name, "prefix": m.entity.prefix, "call": call, "time": t}
+            oldest = receiver.store.cw_oldest()
+            return {"entities": list(groups.values()), "new": sorted(new.values(), key=lambda n: -n["time"]),
+                    "unplaced": unplaced, "cty": True,
+                    "history_days": round((now - 86400 - oldest) / 86400, 1) if oldest else 0}
+
+        def _ncdxf(self, cfg):
+            beacons = []
+            for b in ncdxf.BEACONS:
+                d = {"call": b.call, "place": b.place, "locator": b.locator}
+                d["lat"], d["lon"] = locator.to_latlon(b.locator)
+                if locator.valid(cfg.locator):
+                    d["distance_km"], d["bearing"] = map(round, locator.distance_bearing(cfg.locator, b.locator))
+                beacons.append(d)
+            return {
+                "beacons": beacons,
+                "bands": [{"name": b.name, "label": b.label or b.name, "freq_hz": b.ncdxf_hz}
+                          for b in bands.BANDS if b.ncdxf_hz],
+                "heard": receiver.store.ncdxf_latest(time.time() - 3600),
             }
 
         def _static(self, path):

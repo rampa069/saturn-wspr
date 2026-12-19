@@ -42,8 +42,8 @@ h2 { font-size: 15px; }
 .muted, .sub { color: var(--text-secondary); }
 .sub { font-size: 12.5px; font-variant-numeric: tabular-nums; }
 
+.sticky { position: sticky; top: 0; z-index: 1000; }
 .top {
-  position: sticky; top: 0; z-index: 5;
   display: flex; align-items: center; justify-content: space-between; gap: 16px;
   padding: 12px 24px; background: color-mix(in srgb, var(--bg) 88%, transparent);
   backdrop-filter: blur(10px); border-bottom: 1px solid var(--border);
@@ -157,12 +157,12 @@ dialog {
 dialog::backdrop { background: rgba(0,0,0,.5); backdrop-filter: blur(2px); }
 dialog form { padding: 20px 22px; display: grid; gap: 14px; }
 dialog label { display: grid; gap: 5px; font-size: 12.5px; color: var(--text-secondary); }
-dialog input[type=text], dialog input:not([type]) {
+dialog input[type=text], dialog input:not([type]), dialog select {
   font: inherit; font-size: 15px; color: var(--text-primary); background: var(--surface-2);
   border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px;
 }
 dialog input[name=callsign], dialog input[name=locator] { font-weight: 600; letter-spacing: .5px; }
-dialog input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+dialog input:focus, dialog select:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; }
 legend { font-size: 12.5px; color: var(--text-secondary); margin-bottom: 6px; }
@@ -192,3 +192,61 @@ legend { font-size: 12.5px; color: var(--text-secondary); margin-bottom: 6px; }
   main { padding: 12px 14px 32px; }
   .cycle, #theme-btn { display: none; }
 }
+
+/* NCDXF beacon grid */
+table.ncdxf td.nc { text-align: center; white-space: nowrap; }
+table.ncdxf td.nc .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+table.ncdxf td.nc .snr { font-variant-numeric: tabular-nums; font-weight: 600; margin-right: 6px; }
+table.ncdxf td.nc .dots { font-size: 9px; letter-spacing: 1px; }
+table.ncdxf td.nc.stale { opacity: .45; }
+table.ncdxf td.nc.live { outline: 2px solid var(--text-primary); outline-offset: -2px; }
+
+/* tabs */
+.tabs {
+  display: flex; gap: 4px; padding: 0 24px;
+  background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--border);
+}
+.tabs a {
+  padding: 10px 14px; color: var(--text-secondary); text-decoration: none; font-weight: 500;
+  border-bottom: 2px solid transparent; margin-bottom: -1px;
+}
+.tabs a:hover { color: var(--text-primary); }
+.tabs a.active { color: var(--text-primary); border-bottom-color: var(--accent); }
+.view { display: grid; gap: 16px; }
+
+/* filter row (above the charts it filters) */
+.filters { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.card .filters { margin-bottom: 10px; }
+.segmented.small span { padding: 4px 12px; font-size: 12.5px; }
+
+/* map */
+.map { height: 460px; border-radius: 10px; overflow: hidden; background: var(--surface-2); }
+.map-note { font-size: 12px; margin-top: 8px; }
+.legend .sw.home { background: var(--warning); border-radius: 50%; width: 10px; height: 10px; }
+:root:not([data-theme="light"]) .map .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.9) contrast(.85); }
+.leaflet-container { font: inherit; background: var(--surface-2); }
+.leaflet-tooltip {
+  background: var(--surface-1); color: var(--text-primary); border: 1px solid var(--border);
+  box-shadow: var(--shadow); font-size: 12.5px; line-height: 1.4;
+}
+.leaflet-tooltip-top::before { border-top-color: var(--border); }
+.leaflet-control-attribution { font-size: 10.5px; }
+:root:not([data-theme="light"]) .leaflet-control-attribution { background: rgba(25,27,30,.8); color: var(--text-secondary); }
+:root:not([data-theme="light"]) .leaflet-control-attribution a { color: var(--text-secondary); }
+:root:not([data-theme="light"]) .leaflet-bar a { background: var(--surface-1); color: var(--text-primary); border-color: var(--border); }
+@media (max-width: 860px) { .tabs { padding: 0 14px; } .map { height: 340px; } }
+
+/* beacons: time slider and heatmap */
+.time-slider { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 280px; max-width: 640px; }
+.time-slider input[type=range] { flex: 1; accent-color: var(--accent); }
+.time-slider #nc-time-label { font-variant-numeric: tabular-nums; font-size: 12.5px; white-space: nowrap; min-width: 150px; }
+.heat.wide-labels .row, .heat.wide-labels .axis { grid-template-columns: 64px 1fr; }
+.heat .cells { position: relative; }
+.heat .cell.sel { outline: 2px solid var(--text-primary); outline-offset: -1px; }
+.heat .cursor { position: absolute; top: -1px; bottom: -1px; border-left: 2px solid var(--text-primary); pointer-events: none; }
+.legend .sw.off { background: transparent; border: 1px dashed var(--text-secondary); }
+
+/* CW: new countries */
+.chip.static { cursor: default; color: var(--text-primary); }
+.chip.static small { color: var(--text-secondary); margin-left: 4px; }

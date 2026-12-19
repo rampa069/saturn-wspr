@@ -11,6 +11,7 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 
 option(SATURN_WSPR_BUILD_CAPTURE "Build wspr-capture (needs libsaturn)" ON)
+option(SATURN_WSPR_BUILD_SKIMMER "Build the CW skimmer into wspr-capture (needs glib, gio, fftw3f, fftw3)" ON)
 option(SATURN_WSPR_BUILD_WSPRD "Build the vendored wsprd and wsprsim (needs gfortran and fftw3f)" ON)
 
 add_library(wspr_dsp STATIC src/dsp.c)
@@ -18,11 +19,39 @@ target_compile_definitions(wspr_dsp PUBLIC _GNU_SOURCE)
 target_compile_options(wspr_dsp PRIVATE -Wall -Wextra -Werror)
 target_link_libraries(wspr_dsp PUBLIC m)
 
+if(SATURN_WSPR_BUILD_SKIMMER)
+    # CW skimmer engine of skimmer-for-linux (third_party/skimmer/README.saturn-wspr): the headless engine and the
+    # WDSP subset it uses, without the TCI client (src/skimmer_no_tci.c replaces it) and without the GTK app.
+    pkg_check_modules(SKIM_DEPS REQUIRED IMPORTED_TARGET glib-2.0 gio-2.0 fftw3f fftw3)
+    find_package(Threads REQUIRED)
+    set(K ${CMAKE_CURRENT_SOURCE_DIR}/third_party/skimmer)
+    add_library(skim_wdsp STATIC ${K}/wdsp/fir.c ${K}/wdsp/resample.c ${K}/wdsp/impulse_cache.c
+                                 ${K}/engine/wdsp_port.c)
+    target_include_directories(skim_wdsp PUBLIC ${K}/wdsp ${K}/rnnoise/include ${K}/libspecbleach/include)
+    # WDSP is built as upstream builds it: GNU dialect (comm.h tests the bare `linux` macro), no warnings
+    set_target_properties(skim_wdsp PROPERTIES C_STANDARD 11 C_EXTENSIONS ON)
+    target_compile_options(skim_wdsp PRIVATE -w -O2)
+    target_link_libraries(skim_wdsp PUBLIC PkgConfig::SKIM_DEPS Threads::Threads m)
+    file(GLOB SKIM_ENGINE_SOURCES ${K}/engine/*.c)
+    list(REMOVE_ITEM SKIM_ENGINE_SOURCES ${K}/engine/wdsp_port.c)
+    add_library(skim_engine STATIC ${SKIM_ENGINE_SOURCES} src/skimmer_no_tci.c)
+    target_include_directories(skim_engine PUBLIC ${K}/engine ${K}/onnxruntime)
+    target_compile_definitions(skim_engine PUBLIC _GNU_SOURCE SKIMMER_VERSION="0.5.0-saturn")
+    target_compile_options(skim_engine PRIVATE -O2 -w)
+    # fftw*_make_planner_thread_safe: the engines plan FFTs on their own threads
+    target_link_libraries(skim_engine PUBLIC skim_wdsp fftw3f_threads fftw3_threads ${CMAKE_DL_LIBS})
+endif()
+
 if(SATURN_WSPR_BUILD_CAPTURE)
     pkg_check_modules(SATURN REQUIRED IMPORTED_TARGET libsaturn>=0.5)
-    add_executable(wspr-capture src/wspr_capture.c)
+    add_executable(wspr-capture src/wspr_capture.c src/ncdxf.c)
     target_compile_options(wspr-capture PRIVATE -Wall -Wextra -Werror)
     target_link_libraries(wspr-capture PRIVATE wspr_dsp PkgConfig::SATURN)
+    if(SATURN_WSPR_BUILD_SKIMMER)
+        target_sources(wspr-capture PRIVATE src/cw.c)
+        target_compile_definitions(wspr-capture PRIVATE SATURN_WSPR_CW=1)
+        target_link_libraries(wspr-capture PRIVATE skim_engine)
+    endif()
     install(TARGETS wspr-capture RUNTIME DESTINATION ${CMAKE_INSTALL_LIBEXECDIR}/saturn-wspr)
 endif()
 
